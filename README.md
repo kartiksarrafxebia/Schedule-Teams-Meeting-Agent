@@ -43,7 +43,16 @@ All six fields are required. The attendee is added as **Required**. Outlook send
 
 ## Safety: you always confirm
 
-The confirmation is enforced **in code**, not just by the prompt. The tool calls `confirm_in_terminal` (in `main.py`), which shows the attendee, subject, body, location, start and duration. The invite is sent only if you answer `yes` or `y`. Anything else (including Enter or Ctrl+C) cancels it.
+The confirmation is enforced **in code**, not just by the prompt:
+
+- **Terminal:** the tool calls `confirm_in_terminal` (in `main.py`), which shows the attendee, subject, body, location, start and duration. The invite is sent only if you answer `yes` or `y`. Anything else (including Enter or Ctrl+C) cancels it.
+- **Browser:** the tool never sends. It stores the meeting, and `web.py` shows it as a preview card. Only a click on **Schedule** (`POST /api/decision`) sends the invite. Sending a new message instead discards the waiting meeting.
+
+Before the preview, the tool also checks the details:
+- `start` must be a real `YYYY-MM-DD HH:MM` time in the future.
+- `duration` must be whole minutes. "30 minutes", "1 hour" and "1.5 hours" are converted automatically.
+
+The agent is given the current local date and time with every request, so "tomorrow" and "next Monday" work.
 
 ## Current limitations
 
@@ -77,6 +86,30 @@ Use Python 3.11–3.13. Python 3.15 on this laptop has a broken pip, so don't cr
 
 ## Run
 
+There are two ways to chat with the same agent.
+
+### Browser chat UI (FastAPI)
+
+```cmd
+cd /d "C:\Users\KartikSarraf\python-projects\calender scheduling"
+.venv\Scripts\python.exe -m uvicorn web:app --port 8000
+```
+
+Then open http://127.0.0.1:8000. The meeting preview appears in the chat as a card with **Schedule** and **Cancel** buttons. The invite is sent only when you click **Schedule**. Click **New chat** to start over, and press Ctrl+C in cmd to stop the server.
+
+The server only listens on your own PC (127.0.0.1). Don't run it with `--host 0.0.0.0`: anyone who could reach it could send invites from your Outlook.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | Chat page (`templates/index.html`) |
+| `POST /api/chat` | `{session_id, message}` → `{answer, pending}`; `pending` is the meeting waiting for a click |
+| `POST /api/decision` | `{session_id, approve}` → sends the invite (approve) or discards it |
+| `POST /api/reset` | `{session_id}` → forgets that chat |
+| `GET /api/info` | Model in use |
+| `GET /docs` | FastAPI's interactive API docs |
+
+### Terminal
+
 ```cmd
 cd /d "C:\Users\KartikSarraf\python-projects\calender scheduling"
 .venv\Scripts\python.exe main.py
@@ -86,7 +119,7 @@ Example conversation:
 
 1. `Schedule a project review with john@example.com tomorrow at 3 pm for 30 minutes in Room 4B`
 2. `Add an agenda: status update, risks, next steps`
-3. `Yes, schedule it` → check the yellow preview → type `yes`
+3. `Yes, schedule it` → check the preview → click **Schedule** (browser) or type `yes` (terminal)
 
 Type `exit` to quit.
 
@@ -118,7 +151,8 @@ For Ollama, also run `uv pip install --python .venv\Scripts\python.exe langchain
 | Message | What to do |
 |---|---|
 | `classic Outlook is not available on this PC` | Switch to classic Outlook (toggle in the new Outlook app) |
-| `Outlook could not send meeting (time data ... does not match format ...)` | The start time must be `YYYY-MM-DD HH:MM`, for example `2026-12-04 15:00`. Ask the agent to try again |
+| `Not scheduled: start ... must be in the format YYYY-MM-DD HH:MM` or `is in the past` | Give a clear future date and time. The agent usually fixes this itself on the next try |
+| Browser page doesn't load | Check that the uvicorn command is still running in cmd and that you opened port 8000 |
 | `Not scheduled: ... is not a valid email address` | Give exactly one full address, such as `name@example.com` |
 | `Not scheduled: the ... argument was empty` | Tell the agent the missing detail (often location or duration) |
 | `pywin32 is not installed` | Run `.venv\Scripts\python.exe -m pip install pywin32` |
@@ -128,9 +162,11 @@ For Ollama, also run `uv pip install --python .venv\Scripts\python.exe langchain
 
 | File | Purpose |
 |---|---|
-| `main.py` | Interactive loop, conversation history, meeting preview and yes/no confirmation, friendly errors |
+| `main.py` | Agent setup, terminal chat loop, conversation history, meeting preview and yes/no confirmation, friendly errors |
+| `web.py` | FastAPI browser chat: chat, Schedule/Cancel decision and reset endpoints; one history per browser tab |
+| `templates/index.html` | Chat page (chat bubbles, Markdown answers, meeting preview card, light/dark theme) |
 | `outlook_tool.py` | `schedule_teams_meeting` tool: validates, asks for confirmation, then schedules |
-| `outlook_service.py` | Validation and `scheduleMeeting` (Outlook desktop via pywin32) |
+| `outlook_service.py` | Validation, start/duration normalisation, and `scheduleMeeting` (Outlook desktop via pywin32) |
 | `prompts.py` | System prompt (scheduling rules, date handling, confirmation rules) |
 | `config.py` | Provider presets, model, rate limiting, retries |
 | `requirements.txt` | Dependencies |

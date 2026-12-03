@@ -8,6 +8,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parent
 EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[A-Za-z]{2,}$")
+START_FORMAT = "%Y-%m-%d %H:%M"
 
 
 def validate(recipients: str, subject: str, body: str, location: str, start: str, duration: str) -> str | None:
@@ -26,11 +27,36 @@ def validate(recipients: str, subject: str, body: str, location: str, start: str
         return "The body is empty."
     if not location.strip():
             return "The location is empty."
-    if not start.strip():
-            return "The start time is empty."
-    if not duration:
-            return "The duration is empty."
+    try:
+        when = datetime.strptime(start.strip(), START_FORMAT)
+    except ValueError:
+        return f"start '{start}' must be in the format YYYY-MM-DD HH:MM (24-hour), e.g. 2026-12-10 15:00."
+    if when < datetime.now():
+        return f"start '{start}' is in the past."
+    if not duration.isdigit() or not 1 <= int(duration) <= 24 * 60:
+        return f"duration '{duration}' must be a whole number of minutes, e.g. 30."
     return None
+
+
+def normalize_start(start: str) -> str:
+    """Accept common variants the model sends ("2026-12-10T15:00", "2026-12-10 15:00:00")."""
+    text = (start or "").strip().replace("T", " ")
+    for fmt in (START_FORMAT, "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(text, fmt).strftime(START_FORMAT)
+        except ValueError:
+            pass
+    return text
+
+
+def normalize_duration(duration: str) -> str:
+    """'30', '30 min', '30 minutes' -> '30'; '1 hour', '1.5 hours' -> '60', '90'. Anything else is left as is."""
+    text = str(duration or "").strip().lower()
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)?", text)
+    if not m:
+        return text
+    value = float(m.group(1)) * (60 if (m.group(2) or "").startswith("h") else 1)
+    return str(int(round(value)))
 
 
 def scheduleMeeting(recipients: str, subject: str, body: str, location: str, start: str, duration: str) -> str:
@@ -43,9 +69,7 @@ def scheduleMeeting(recipients: str, subject: str, body: str, location: str, sta
     pythoncom.CoInitialize()
     try:
         # Convert input into Python datetime
-        start_datetime = datetime.strptime(
-            start, "%Y-%m-%d %H:%M"
-        )
+        start_datetime = datetime.strptime(start.strip(), START_FORMAT)
 
         outlook = win32com.client.Dispatch("Outlook.Application")  # starts Outlook in the background if needed
         meeting = outlook.CreateItem(1)  # 1 = olMeeting

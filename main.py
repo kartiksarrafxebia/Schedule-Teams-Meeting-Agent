@@ -1,4 +1,7 @@
+from datetime import datetime
+
 from langchain.agents import create_agent
+from langchain.agents.middleware import dynamic_prompt
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
@@ -14,6 +17,15 @@ from prompts import SYSTEM_PROMPT
 console = Console()
 MAX_HISTORY = 20  # messages kept between turns, so "yes" or "make it shorter" refers to the last draft
 status = None     # the "Working..." spinner, paused while asking for confirmation
+# The browser chat UI (FastAPI) is in web.py and reuses the functions below.
+
+
+@dynamic_prompt
+def with_current_time(request):
+    """System prompt plus the current local time, so "tomorrow" or "next Monday" resolve correctly."""
+    now = datetime.now().astimezone()
+    return (f"{SYSTEM_PROMPT}\n\nCurrent local date and time: {now:%A %Y-%m-%d %H:%M} ({now.tzname()}). "
+            "Pass start to the tool as YYYY-MM-DD HH:MM in this local time, and duration in minutes.")
 
 
 def create_schedule_teams_meeting_agent():
@@ -27,7 +39,7 @@ def create_schedule_teams_meeting_agent():
     agent = create_agent(
         model=llm,
         tools=tools,
-        system_prompt=SYSTEM_PROMPT
+        middleware=[with_current_time],
     )
 
     return agent
