@@ -1,0 +1,7 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+# Microsoft sign-in tokens - never commit
+.msal_token_cache.json
