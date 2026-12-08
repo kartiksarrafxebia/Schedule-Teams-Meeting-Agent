@@ -13,16 +13,22 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Depends
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 import outlook_tool
 from config import describe
 from main import MAX_HISTORY, ask_schedule_meeting, create_schedule_teams_meeting_agent, friendly_error
-from outlook_service import scheduleMeeting, validate
+from outlook_service import OutlookService
+from dbutils import get_db, Meeting
+
+
+scheduleMeeting = OutlookService.scheduleMeeting
+validate = OutlookService.validate
 
 ROOT = Path(__file__).resolve().parent
 FIELDS = ("recipients", "subject", "body", "location", "start", "duration")
@@ -73,6 +79,9 @@ def index(request: Request):
 def info():
     return {"model": describe()}
 
+@app.get("/api/meetings")
+def getAllMeetings(db: Session = Depends(get_db)):
+    return Meeting.getAllMeetings(session=db)
 
 @app.post("/api/chat")
 def chat(req: ChatIn):

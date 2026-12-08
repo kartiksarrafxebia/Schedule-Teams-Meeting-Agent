@@ -2,7 +2,12 @@ from typing import Callable, Optional, Union
 
 from langchain_core.tools import tool
 
-from outlook_service import normalize_duration, normalize_start, scheduleMeeting, validate
+from outlook_service import OutlookService
+
+normalize_duration = OutlookService.normalize_duration
+normalize_start = OutlookService.normalize_start
+scheduleMeeting = OutlookService.scheduleMeeting
+validate = OutlookService.validate
 
 # Set by main.py (terminal): shows the meeting and returns True only if the user typed "yes".
 # Set by web.py (browser): stores the meeting for the Schedule/Cancel buttons and returns a message string.

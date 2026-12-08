@@ -59,6 +59,21 @@
                 padding: 0 18px; font: inherit; font-weight: 600; cursor: pointer; }
   form button:disabled { opacity: .5; cursor: default; }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 0 0 4px; }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none;
+                    align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+  .modal-backdrop.open { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+           width: min(100%, 1500px); max-height: 160vh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between;
+                  padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .modal-header h2 { margin: 0; font-size: 16px; }
+  .modal-header button { background: none; border: 1px solid var(--border); color: var(--text);
+                         border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+  .modal-body { padding: 16px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -67,7 +82,10 @@
     <h1>Meeting Scheduling Agent</h1>
     <div class="model" id="model">Loading model…</div>
   </div>
-  <button id="reset" type="button">New chat</button>
+  <div class="header-actions">
+    <button id="show-meetings" type="button">Show All Meetings</button>
+    <button id="reset" type="button">New chat</button>
+  </div>
 </header>
 
 <main id="scroll">
@@ -76,6 +94,17 @@
       Nothing is sent until you click <b>Schedule</b> on the preview.</p>
   </div>
 </main>
+
+<!-- Meeting Modal -->
+<div class="modal-backdrop" id="meetings-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>All Meetings</h2>
+      <button id="close-users" type="button">Close</button>
+    </div>
+    <div class="modal-body" id="meetings-content">Loading…</div>
+  </div>
+</div>
 
 <form id="form">
   <div class="inner">
@@ -89,6 +118,8 @@ const chat = document.getElementById("chat");
 const scroll = document.getElementById("scroll");
 const input = document.getElementById("input");
 const send = document.getElementById("send");
+const usersModal = document.getElementById("meetings-modal");
+const usersContent = document.getElementById("meetings-content");
 let sessionId = newId();
 let busy = false;
 
@@ -105,6 +136,58 @@ function add(cls, text, markdown = false) {
 }
 
 function setBusy(on) { busy = on; send.disabled = on; }
+
+// --- Fetch and Render Users from Python FastAPI Endpoint ---
+document.getElementById("show-meetings").addEventListener("click", async () => {
+  usersModal.classList.add("open");
+  usersContent.innerHTML = "<p class='status'>Loading meetings…</p>";
+  try {
+    const res = await fetch("/api/meetings");
+    if (!res.ok) throw new Error("Failed to load users (" + res.status + ")");
+    const users = await res.json();
+
+    if (!users.length) {
+      usersContent.innerHTML = "<p class='status'>No users found in database.</p>";
+      return;
+    }
+
+    // Dynamically build table columns based on returned user fields (e.g., id, name, age, email)
+    const keys = Object.keys(users[0]);
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    keys.forEach(k => {
+      const th = document.createElement("th");
+      th.textContent = k.toUpperCase();
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+
+    const tbody = document.createElement("tbody");
+    users.forEach(u => {
+      const tr = document.createElement("tr");
+      keys.forEach(k => {
+        const td = document.createElement("td");
+        td.textContent = u[k] ?? "";
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+
+    table.append(thead, tbody);
+    usersContent.innerHTML = "";
+    usersContent.appendChild(table);
+  } catch (err) {
+    usersContent.innerHTML = "";
+    const errDiv = document.createElement("div");
+    errDiv.className = "msg error";
+    errDiv.textContent = String(err);
+    usersContent.appendChild(errDiv);
+  }
+});
+
+document.getElementById("close-users").addEventListener("click", () => usersModal.classList.remove("open"));
+usersModal.addEventListener("click", (e) => { if (e.target === usersModal) usersModal.classList.remove("open"); });
 
 function showPreview(m) {
   const box = document.createElement("div");

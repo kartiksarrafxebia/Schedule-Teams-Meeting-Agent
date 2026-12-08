@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 # Microsoft sign-in tokens - never commit
 .msal_token_cache.json
+# Local meeting database (contains attendee emails)
+*.db
